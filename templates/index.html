@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document Search Engine</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .search-container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        .search-box {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            margin-bottom: 30px;
+        }
+        .result-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            transition: transform 0.2s;
+        }
+        .result-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+        }
+        .score-badge {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.9em;
+        }
+        .keyword-tag {
+            background: #f0f0f0;
+            padding: 4px 10px;
+            border-radius: 15px;
+            font-size: 0.85em;
+            margin-right: 5px;
+            display: inline-block;
+            margin-bottom: 5px;
+        }
+        .search-input {
+            border: 2px solid #667eea;
+            border-radius: 10px;
+            padding: 12px 20px;
+            font-size: 1.1em;
+        }
+        .search-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 10px;
+            padding: 12px 30px;
+            color: white;
+            font-weight: bold;
+        }
+        .search-btn:hover {
+            opacity: 0.9;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .explanation-text {
+            color: #666;
+            font-size: 0.9em;
+            margin-top: 10px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="search-container">
+        <!-- Header -->
+        <div class="text-center mb-4">
+            <h1 class="text-white mb-2"><i class="fas fa-search"></i> Document Search Engine</h1>
+            <p class="text-white">AI-powered semantic search with FAISS & Sentence Transformers</p>
+        </div>
+
+        <!-- Search Box -->
+        <div class="search-box">
+            <form id="searchForm">
+                <div class="mb-3">
+                    <input type="text" class="form-control search-input" id="queryInput" 
+                           placeholder="Enter your search query..." required>
+                </div>
+                <div class="row">
+                    <div class="col-md-6 mb-2">
+                        <label for="topKInput" class="form-label">Number of results:</label>
+                        <input type="number" class="form-control" id="topKInput" 
+                               value="5" min="1" max="20">
+                    </div>
+                    <div class="col-md-6 mb-2 d-flex align-items-end">
+                        <button type="submit" class="btn search-btn w-100">
+                            <i class="fas fa-search"></i> Search
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="loader" style="display: none;">
+            <div class="loader"></div>
+        </div>
+
+        <!-- Results Container -->
+        <div id="results"></div>
+    </div>
+
+    <script>
+        document.getElementById('searchForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const query = document.getElementById('queryInput').value;
+            const topK = parseInt(document.getElementById('topKInput').value);
+            
+            // Show loader
+            document.getElementById('loader').style.display = 'block';
+            document.getElementById('results').innerHTML = '';
+            
+            try {
+                const response = await fetch('/search', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query, top_k: topK })
+                });
+                
+                const data = await response.json();
+                
+                // Hide loader
+                document.getElementById('loader').style.display = 'none';
+                
+                if (data.error) {
+                    document.getElementById('results').innerHTML = 
+                        `<div class="alert alert-danger">${data.error}</div>`;
+                    return;
+                }
+                
+                displayResults(data);
+                
+            } catch (error) {
+                document.getElementById('loader').style.display = 'none';
+                document.getElementById('results').innerHTML = 
+                    `<div class="alert alert-danger">Error: ${error.message}</div>`;
+            }
+        });
+        
+        function displayResults(data) {
+            const resultsDiv = document.getElementById('results');
+            
+            if (data.results.length === 0) {
+                resultsDiv.innerHTML = '<div class="alert alert-info">No results found.</div>';
+                return;
+            }
+            
+            let html = `<div class="text-white mb-3">
+                <strong>Found ${data.num_results} results for:</strong> "${data.query}"
+            </div>`;
+            
+            data.results.forEach((result, index) => {
+                const percentage = (result.score * 100).toFixed(1);
+                const keywords = result.overlapping_keywords.map(k => 
+                    `<span class="keyword-tag"><i class="fas fa-tag"></i> ${k}</span>`
+                ).join('');
+                
+                html += `
+                    <div class="result-card">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <h5 class="mb-0">
+                                <i class="fas fa-file-alt"></i> ${result.doc_id}
+                            </h5>
+                            <span class="score-badge">
+                                <i class="fas fa-star"></i> ${percentage}% match
+                            </span>
+                        </div>
+                        
+                        <p class="mb-2">${result.preview}</p>
+                        
+                        <div class="mb-2">
+                            ${keywords || '<span class="text-muted">No keyword overlap</span>'}
+                        </div>
+                        
+                        <div class="explanation-text">
+                            <i class="fas fa-info-circle"></i> <strong>Why this matched:</strong><br>
+                            ${result.explanation}
+                            <br>
+                            <small>
+                                Keyword overlap: ${(result.keyword_overlap_ratio * 100).toFixed(1)}% | 
+                                Document length: ${result.document_length} chars
+                            </small>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            resultsDiv.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
